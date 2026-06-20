@@ -16,6 +16,17 @@ export class DateUtil {
     '七月', '八月', '九月', '十月', '十一月', '十二月'
   ];
 
+  /** 把 yyyy-MM-dd 解析为可读标签，如 "6月20日" */
+  static label(dateStr: string): string {
+    const parts: string[] = dateStr.split('-');
+    if (parts.length !== 3) {
+      return dateStr;
+    }
+    const m: number = Number.parseInt(parts[1]);
+    const d: number = Number.parseInt(parts[2]);
+    return `${m}月${d}日`;
+  }
+
   /** 补零 */
   static pad(n: number): string {
     return n < 10 ? `0${n}` : `${n}`;

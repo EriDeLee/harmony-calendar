@@ -5,6 +5,18 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CalendarEvent, EventStore } from '../viewmodel/EventStore';
 import { DateUtil, DayCell } from '../utils/DateUtil';
 
+/** iOS 风格调色板（systemRed 强调色 + 分组灰背景） */
+class Palette {
+  static readonly bg: string = '#F2F2F7';        // systemGroupedBackground
+  static readonly card: string = '#FFFFFF';
+  static readonly accent: string = '#FF3B30';     // systemRed
+  static readonly label: string = '#1C1C1E';      // label
+  static readonly secondary: string = '#8E8E93';  // secondaryLabel
+  static readonly tertiary: string = '#C7C7CC';   // tertiaryLabel
+  static readonly separator: string = '#E5E5EA';
+  static readonly field: string = '#EFEFF4';
+}
+
 @Entry
 @Component
 struct Index {
@@ -69,6 +81,15 @@ struct Index {
     this.refreshMonth();
   }
 
+  /** 回到今天所在月份并选中今天 */
+  goToday(): void {
+    this.year = this.today.getFullYear();
+    this.month = this.today.getMonth();
+    this.selectedDate = this.todayStr;
+    this.refreshMonth();
+    this.refreshDayEvents();
+  }
+
   async addEvent(): Promise<void> {
     const title: string = this.inputText.trim();
     if (title.length === 0) {
@@ -86,14 +107,10 @@ struct Index {
     this.refreshDayEvents();
   }
 
-  dayColor(cell: DayCell): string {
-    if (cell.dateStr === this.selectedDate) {
-      return '#FFFFFF';
-    }
-    if (cell.dateStr === this.todayStr) {
-      return '#5B7FFF';
-    }
-    return '#333333';
+  async deleteEvent(item: CalendarEvent): Promise<void> {
+    await this.store.remove(item.id);
+    this.refreshMonth();
+    this.refreshDayEvents();
   }
 
   /** 把格子按 7 个一行切分 */
@@ -109,90 +126,128 @@ struct Index {
     return rows;
   }
 
+  dayTextColor(cell: DayCell): string {
+    if (cell.dateStr === this.selectedDate) {
+      return cell.dateStr === this.todayStr ? '#FFFFFF' : Palette.label;
+    }
+    if (cell.dateStr === this.todayStr) {
+      return Palette.accent;
+    }
+    return Palette.label;
+  }
+
+  // ───────────────────────── 顶部大标题 ─────────────────────────
+  @Builder
+  NavButton(symbol: string, action: () => void) {
+    Text(symbol)
+      .fontSize(22)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(Palette.accent)
+      .width(40)
+      .height(40)
+      .textAlign(TextAlign.Center)
+      .borderRadius(20)
+      .backgroundColor(Palette.card)
+      .onClick(action)
+  }
+
   @Builder
   Header() {
     Row() {
-      Text('‹')
-        .fontSize(28)
-        .fontColor('#FFFFFF')
-        .width(44)
-        .height(44)
-        .textAlign(TextAlign.Center)
-        .onClick(() => this.changeMonth(-1))
+      Column() {
+        Text(`${this.year}`)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.accent)
+        Text(DateUtil.MONTH_NAMES[this.month])
+          .fontSize(34)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.label)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
 
-      Text(`${this.year} 年 ${DateUtil.MONTH_NAMES[this.month]}`)
-        .fontSize(22)
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#FFFFFF')
-        .layoutWeight(1)
-        .textAlign(TextAlign.Center)
-
-      Text('›')
-        .fontSize(28)
-        .fontColor('#FFFFFF')
-        .width(44)
-        .height(44)
-        .textAlign(TextAlign.Center)
-        .onClick(() => this.changeMonth(1))
+      Row({ space: 10 }) {
+        this.TodayButton()
+        this.NavButton('‹', () => this.changeMonth(-1))
+        this.NavButton('›', () => this.changeMonth(1))
+      }
     }
     .width('100%')
-    .padding({ left: 12, right: 12, top: 16 + this.topInset, bottom: 16 })
-    .linearGradient({
-      angle: 135,
-      colors: [['#5B7FFF', 0], ['#7B5BFF', 1]]
-    })
+    .padding({ left: 20, right: 20, top: 12 + this.topInset, bottom: 12 })
   }
 
+  // 把 “今天” 文字按钮做成胶囊（覆盖 NavButton 的圆形版本以兼容多字符）
+  @Builder
+  TodayButton() {
+    Text('今天')
+      .fontSize(15)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(Palette.accent)
+      .height(40)
+      .padding({ left: 14, right: 14 })
+      .borderRadius(20)
+      .backgroundColor(Palette.card)
+      .onClick(() => this.goToday())
+  }
+
+  // ───────────────────────── 日历卡片 ─────────────────────────
   @Builder
   WeekTitles() {
     Row() {
       ForEach(DateUtil.WEEK_TITLES, (title: string, idx: number) => {
         Text(title)
-          .fontSize(14)
-          .fontColor(idx === 0 || idx === 6 ? '#FF6B6B' : '#888888')
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(idx === 0 || idx === 6 ? Palette.secondary : Palette.secondary)
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
       })
     }
     .width('100%')
-    .padding({ top: 12, bottom: 8 })
+    .margin({ bottom: 6 })
   }
 
   @Builder
   DayItem(cell: DayCell) {
-    Stack() {
+    Column() {
       if (cell.day > 0) {
-        Column() {
+        Stack() {
           Text(`${cell.day}`)
-            .fontSize(16)
-            .fontColor(this.dayColor(cell))
+            .fontSize(17)
+            .fontColor(this.dayTextColor(cell))
             .fontWeight(cell.dateStr === this.todayStr ? FontWeight.Bold : FontWeight.Normal)
         }
-        .width(40)
-        .height(40)
-        .borderRadius(20)
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor(cell.dateStr === this.selectedDate ? '#5B7FFF' : Color.Transparent)
-        .onClick(() => {
-          this.selectedDate = cell.dateStr;
-          this.refreshDayEvents();
-        })
+        .width(36)
+        .height(36)
+        .borderRadius(18)
+        .backgroundColor(cell.dateStr === this.selectedDate ? Palette.accent : Color.Transparent)
+        .alignContent(Alignment.Center)
+        .animation({ duration: 150, curve: Curve.EaseOut })
 
-        if (this.markedDates.has(cell.dateStr) && cell.dateStr !== this.selectedDate) {
-          Circle({ width: 5, height: 5 })
-            .fill('#FF6B6B')
-            .offset({ y: 14 })
-        }
+        // 事件标记点（始终占位以保持纵向对齐）
+        Circle({ width: 5, height: 5 })
+          .fill(this.markedDates.has(cell.dateStr)
+            ? (cell.dateStr === this.selectedDate ? '#FFFFFF' : Palette.accent)
+            : Color.Transparent)
+          .margin({ top: 3 })
       }
     }
     .layoutWeight(1)
     .height(48)
-    .alignContent(Alignment.Center)
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => {
+      if (cell.day > 0) {
+        this.selectedDate = cell.dateStr;
+        this.refreshDayEvents();
+      }
+    })
   }
 
   @Builder
-  CalendarGrid() {
+  CalendarCard() {
     Column() {
+      this.WeekTitles()
       ForEach(this.weekRows(), (week: DayCell[], wIdx: number) => {
         Row() {
           ForEach(week, (cell: DayCell, dIdx: number) => {
@@ -202,94 +257,149 @@ struct Index {
         .width('100%')
       })
     }
-    .padding({ left: 8, right: 8 })
+    .width('100%')
+    .padding(12)
+    .backgroundColor(Palette.card)
+    .borderRadius(20)
+    .shadow({ radius: 16, color: '#14000000', offsetX: 0, offsetY: 4 })
+  }
+
+  // ───────────────────────── 日程列表 ─────────────────────────
+  @Builder
+  DeleteAction(item: CalendarEvent) {
+    Column() {
+      Text('删除')
+        .fontSize(15)
+        .fontColor('#FFFFFF')
+    }
+    .width(76)
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(Palette.accent)
+    .onClick(() => this.deleteEvent(item))
   }
 
   @Builder
-  EventPanel() {
+  EmptyState() {
     Column() {
-      Text(`${this.selectedDate} 的日程`)
-        .fontSize(16)
+      Circle({ width: 48, height: 48 })
+        .fill('#F2F2F7')
+        .margin({ bottom: 12 })
+      Text('暂无日程')
+        .fontSize(15)
+        .fontColor(Palette.secondary)
+      Text('点击下方输入框添加')
+        .fontSize(13)
+        .fontColor(Palette.tertiary)
+        .margin({ top: 4 })
+    }
+    .width('100%')
+    .padding({ top: 44, bottom: 44 })
+    .justifyContent(FlexAlign.Center)
+  }
+
+  @Builder
+  EventList() {
+    Column() {
+      // 区域标题
+      Text(`${DateUtil.label(this.selectedDate)} 的日程`)
+        .fontSize(20)
         .fontWeight(FontWeight.Bold)
-        .fontColor('#333333')
+        .fontColor(Palette.label)
         .width('100%')
-
-      Row() {
-        TextInput({ text: this.inputText, placeholder: '添加日程…' })
-          .layoutWeight(1)
-          .height(44)
-          .backgroundColor('#F2F3F7')
-          .borderRadius(10)
-          .onChange((v: string) => this.inputText = v)
-
-        Button('添加')
-          .height(44)
-          .margin({ left: 8 })
-          .backgroundColor('#5B7FFF')
-          .onClick(() => this.addEvent())
-      }
-      .width('100%')
-      .margin({ top: 12, bottom: 8 })
+        .margin({ top: 22, bottom: 12 })
 
       if (this.dayEvents.length === 0) {
-        Text('暂无日程')
-          .fontSize(14)
-          .fontColor('#AAAAAA')
-          .margin({ top: 24 })
+        Column() {
+          this.EmptyState()
+        }
+        .width('100%')
+        .backgroundColor(Palette.card)
+        .borderRadius(16)
       } else {
-        List({ space: 8 }) {
-          ForEach(this.dayEvents, (item: CalendarEvent) => {
+        List() {
+          ForEach(this.dayEvents, (item: CalendarEvent, idx: number) => {
             ListItem() {
               Row() {
-                Circle({ width: 8, height: 8 }).fill('#5B7FFF')
+                Circle({ width: 9, height: 9 }).fill(Palette.accent)
                 Text(item.title)
-                  .fontSize(15)
-                  .fontColor('#333333')
+                  .fontSize(16)
+                  .fontColor(Palette.label)
                   .layoutWeight(1)
-                  .margin({ left: 10 })
-                Text('删除')
-                  .fontSize(14)
-                  .fontColor('#FF6B6B')
-                  .onClick(async () => {
-                    await this.store.remove(item.id);
-                    this.refreshMonth();
-                    this.refreshDayEvents();
-                  })
+                  .margin({ left: 12 })
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
               }
               .width('100%')
-              .padding(14)
-              .backgroundColor('#FFFFFF')
-              .borderRadius(12)
+              .padding({ left: 16, right: 16, top: 15, bottom: 15 })
+              .backgroundColor(Palette.card)
             }
+            .swipeAction({ end: this.DeleteAction(item) })
           }, (item: CalendarEvent) => item.id)
         }
-        .layoutWeight(1)
         .width('100%')
-        .margin({ top: 8 })
+        .borderRadius(16)
+        .clip(true)
+        .backgroundColor(Palette.card)
+        .divider({ strokeWidth: 0.5, color: Palette.separator, startMargin: 37, endMargin: 0 })
+        .scrollBar(BarState.Off)
       }
     }
     .width('100%')
     .layoutWeight(1)
-    .padding({ left: 16, right: 16, top: 16, bottom: 16 + this.bottomInset })
     .alignItems(HorizontalAlign.Start)
+  }
+
+  // ───────────────────────── 底部输入栏 ─────────────────────────
+  @Builder
+  InputBar() {
+    Row({ space: 10 }) {
+      TextInput({ text: this.inputText, placeholder: '添加日程…' })
+        .layoutWeight(1)
+        .height(42)
+        .fontSize(16)
+        .padding({ left: 16, right: 16 })
+        .backgroundColor(Palette.field)
+        .borderRadius(21)
+        .placeholderColor(Palette.secondary)
+        .caretColor(Palette.accent)
+        .onChange((v: string) => this.inputText = v)
+        .onSubmit(() => this.addEvent())
+
+      Button() {
+        Text('+')
+          .fontSize(26)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#FFFFFF')
+      }
+      .width(42)
+      .height(42)
+      .backgroundColor(Palette.accent)
+      .borderRadius(21)
+      .onClick(() => this.addEvent())
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 + this.bottomInset })
+    .backgroundColor(Palette.card)
+    .border({ width: { top: 0.5 }, color: Palette.separator })
   }
 
   build() {
     Column() {
       this.Header()
       Column() {
-        this.WeekTitles()
-        this.CalendarGrid()
+        this.CalendarCard()
+        this.EventList()
       }
+      .layoutWeight(1)
       .width('100%')
-      .backgroundColor('#FFFFFF')
+      .padding({ left: 16, right: 16 })
 
-      Divider().color('#EEEEEE')
-      this.EventPanel()
+      this.InputBar()
     }
     .width('100%')
     .height('100%')
     .expandSafeArea()
-    .backgroundColor('#F2F3F7')
+    .backgroundColor(Palette.bg)
   }
 }
