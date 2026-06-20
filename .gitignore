@@ -1,0 +1,10 @@
+node_modules/
+.hvigor/
+oh_modules/
+build/
+*.iml
+.idea/
+.gradle/
+local.properties
+*.log
+.DS_Store
