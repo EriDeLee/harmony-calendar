@@ -31,6 +31,21 @@
           }
         ]
       }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "CalendarFormAbility",
+        "srcEntry": "./ets/entryformability/CalendarFormAbility.ets",
+        "label": "$string:EntryAbility_label",
+        "description": "$string:entry_desc",
+        "type": "form",
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
+      }
     ]
   }
 }

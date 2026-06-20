@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ChromeDevTools": {
+      "command": "bunx",
+      "args": ["chrome-devtools-mcp@latest", "--autoConnect", "--no-usage-statistics"]
+    }
+  }
+}

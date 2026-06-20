@@ -1,9 +1,10 @@
 import { common } from '@kit.AbilityKit';
-import { window } from '@kit.ArkUI';
+import { window, KeyboardAvoidMode } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CalendarEvent, EventStore } from '../viewmodel/EventStore';
 import { DateUtil, DayCell } from '../utils/DateUtil';
+import { refreshAllWidgets } from '../widget/WidgetUpdater';
 
 /** iOS 风格调色板（systemRed 强调色 + 分组灰背景） */
 class Palette {
@@ -34,11 +35,50 @@ struct Index {
   @State inputText: string = '';
   @State topInset: number = 0;
   @State bottomInset: number = 0;
+  @State keyboardShown: boolean = false;
+  // 卡片深链目标日期，由 EntryAbility 写入 AppStorage；变化时跳转到对应日期
+  @StorageLink('widgetTargetDate') @Watch('onWidgetTargetDate') widgetTargetDate: string = '';
+  private win: window.Window | null = null;
 
   async aboutToAppear(): Promise<void> {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     await this.loadSafeAreaInsets(ctx);
     await this.store.init(ctx);
+    this.refreshMonth();
+    this.refreshDayEvents();
+    // 冷启动若由卡片拉起，AppStorage 中已有目标日期，立即跳转
+    this.consumeWidgetTargetDate();
+  }
+
+  /** 卡片深链目标日期变化（热启动场景）时跳转 */
+  onWidgetTargetDate(): void {
+    this.consumeWidgetTargetDate();
+  }
+
+  /** 应用深链目标日期，消费后复位，确保再次点击同一日期也能触发跳转 */
+  private consumeWidgetTargetDate(): void {
+    const date: string = this.widgetTargetDate;
+    if (date.length === 0) {
+      return;
+    }
+    this.goToDate(date);
+    this.widgetTargetDate = '';
+  }
+
+  /** 跳转到指定日期（yyyy-MM-dd）所在月份并选中该天 */
+  goToDate(dateStr: string): void {
+    const parts: string[] = dateStr.split('-');
+    if (parts.length !== 3) {
+      return;
+    }
+    const y: number = Number.parseInt(parts[0]);
+    const m: number = Number.parseInt(parts[1]) - 1;
+    if (Number.isNaN(y) || Number.isNaN(m) || m < 0 || m > 11) {
+      return;
+    }
+    this.year = y;
+    this.month = m;
+    this.selectedDate = dateStr;
     this.refreshMonth();
     this.refreshDayEvents();
   }
@@ -47,13 +87,44 @@ struct Index {
   async loadSafeAreaInsets(ctx: common.UIAbilityContext): Promise<void> {
     try {
       const win = await window.getLastWindow(ctx);
+      this.win = win;
+      const ui = this.getUIContext();
       const sysArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-      this.topInset = px2vp(sysArea.topRect.height);
+      this.topInset = ui.px2vp(sysArea.topRect.height);
       const indArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      this.bottomInset = px2vp(indArea.bottomRect.height);
+      this.bottomInset = ui.px2vp(indArea.bottomRect.height);
+
+      // iOS 风格键盘避让：RESIZE 让顶部标题固定、中间列表平滑压缩、
+      // 输入栏紧贴键盘上沿（OFFSET 会把整页连同标题一起顶出屏幕，不够 iOS）。
+      // 抬升动画由系统与键盘同步驱动，跟手不抖。
+      ui.setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+      win.on('avoidAreaChange', this.onAvoidAreaChange);
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(0x0000, 'Index', 'getWindowAvoidArea failed: %{public}d %{public}s', err.code, err.message);
+    }
+  }
+
+  /** 键盘弹/收时收起或恢复输入栏底部的导航条留白，消除键盘与输入框之间的白边 */
+  private onAvoidAreaChange = (data: window.AvoidAreaOptions): void => {
+    if (data.type !== window.AvoidAreaType.TYPE_KEYBOARD) {
+      return;
+    }
+    const shown: boolean = data.area.bottomRect.height > 0;
+    if (shown === this.keyboardShown) {
+      return;
+    }
+    this.getUIContext().animateTo({ duration: 250, curve: Curve.Friction }, () => {
+      this.keyboardShown = shown;
+    });
+  };
+
+  aboutToDisappear(): void {
+    try {
+      this.win?.off('avoidAreaChange', this.onAvoidAreaChange);
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(0x0000, 'Index', 'off avoidAreaChange failed: %{public}d %{public}s', err.code, err.message);
     }
   }
 
@@ -105,12 +176,20 @@ struct Index {
     this.inputText = '';
     this.refreshMonth();
     this.refreshDayEvents();
+    this.syncWidgets();
   }
 
   async deleteEvent(item: CalendarEvent): Promise<void> {
     await this.store.remove(item.id);
     this.refreshMonth();
     this.refreshDayEvents();
+    this.syncWidgets();
+  }
+
+  /** 日程变更后把最新数据推送到桌面卡片 */
+  private syncWidgets(): void {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    refreshAllWidgets(ctx);
   }
 
   /** 把格子按 7 个一行切分 */
@@ -124,6 +203,22 @@ struct Index {
       rows.push(total.slice(i, i + 7));
     }
     return rows;
+  }
+
+  /** 选中日期所在的那一周（找不到时回退到首周） */
+  selectedWeek(): DayCell[] {
+    const rows: DayCell[][] = this.weekRows();
+    for (const week of rows) {
+      if (week.some((c: DayCell) => c.dateStr === this.selectedDate)) {
+        return week;
+      }
+    }
+    return rows.length > 0 ? rows[0] : [];
+  }
+
+  /** 键盘弹出时只显示选中那一周以腾出空间，否则显示整月 */
+  visibleWeeks(): DayCell[][] {
+    return this.keyboardShown ? [this.selectedWeek()] : this.weekRows();
   }
 
   dayTextColor(cell: DayCell): string {
@@ -248,7 +343,7 @@ struct Index {
   CalendarCard() {
     Column() {
       this.WeekTitles()
-      ForEach(this.weekRows(), (week: DayCell[], wIdx: number) => {
+      ForEach(this.visibleWeeks(), (week: DayCell[], wIdx: number) => {
         Row() {
           ForEach(week, (cell: DayCell, dIdx: number) => {
             this.DayItem(cell)
@@ -379,7 +474,8 @@ struct Index {
       .onClick(() => this.addEvent())
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: 10, bottom: 10 + this.bottomInset })
+    // 键盘弹出时导航条被键盘遮挡，去掉其留白让输入栏紧贴键盘上沿（零间隙）
+    .padding({ left: 16, right: 16, top: 10, bottom: this.keyboardShown ? 10 : 10 + this.bottomInset })
     .backgroundColor(Palette.card)
     .border({ width: { top: 0.5 }, color: Palette.separator })
   }
@@ -399,7 +495,9 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .expandSafeArea()
+    // 只扩展到系统安全区（状态栏/导航条），不接管键盘安全区，
+    // 这样输入法弹出时系统会自动把页面顶起，底部输入栏不会被遮挡。
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .backgroundColor(Palette.bg)
   }
 }

@@ -17,8 +17,8 @@ export class CalendarEvent {
   }
 }
 
-const STORE_NAME = 'calendar_events';
-const KEY = 'events';
+export const EVENT_STORE_NAME = 'calendar_events';
+export const EVENT_KEY = 'events';
 
 /** 日程持久化存储，基于 Preferences */
 export class EventStore {
@@ -35,8 +35,8 @@ export class EventStore {
 
   async init(context: common.UIAbilityContext): Promise<void> {
     try {
-      this.store = await preferences.getPreferences(context, STORE_NAME);
-      const raw: string = this.store.getSync(KEY, '[]') as string;
+      this.store = await preferences.getPreferences(context, EVENT_STORE_NAME);
+      const raw: string = this.store.getSync(EVENT_KEY, '[]') as string;
       const arr: CalendarEvent[] = JSON.parse(raw) as CalendarEvent[];
       this.events = arr ?? [];
     } catch (e) {
@@ -51,7 +51,7 @@ export class EventStore {
       return;
     }
     try {
-      this.store.putSync(KEY, JSON.stringify(this.events));
+      this.store.putSync(EVENT_KEY, JSON.stringify(this.events));
       await this.store.flush();
     } catch (e) {
       const err = e as BusinessError;

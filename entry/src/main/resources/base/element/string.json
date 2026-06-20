@@ -11,6 +11,22 @@
     {
       "name": "EntryAbility_label",
       "value": "日历"
+    },
+    {
+      "name": "calendar_widget_name",
+      "value": "日历"
+    },
+    {
+      "name": "calendar_widget_desc",
+      "value": "查看本月日历，标记有日程的日期"
+    },
+    {
+      "name": "todo_widget_name",
+      "value": "今日待办"
+    },
+    {
+      "name": "todo_widget_desc",
+      "value": "一览今天的日程待办"
     }
   ]
 }

@@ -1,0 +1,47 @@
+{
+  "forms": [
+    {
+      "name": "CalendarWidget",
+      "displayName": "$string:calendar_widget_name",
+      "description": "$string:calendar_widget_desc",
+      "src": "./ets/widget/pages/CalendarCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "isDynamic": true,
+      "isDefault": true,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:01",
+      "updateDuration": 0,
+      "defaultDimension": "2*4",
+      "supportDimensions": [
+        "2*4",
+        "4*4"
+      ]
+    },
+    {
+      "name": "TodoWidget",
+      "displayName": "$string:todo_widget_name",
+      "description": "$string:todo_widget_desc",
+      "src": "./ets/widget/pages/TodoCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:01",
+      "updateDuration": 0,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2",
+        "2*4",
+        "4*4"
+      ]
+    }
+  ]
+}
