@@ -4,7 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CalendarEvent, EVENT_STORE_NAME, EVENT_KEY } from '../viewmodel/EventStore';
 import { DateUtil, DayCell } from '../utils/DateUtil';
-import { DayVM, CalendarCardData, TodoCardData } from './WidgetTypes';
+import { DayVM, CalendarCardData, TodoCardData, TodoItemVM } from './WidgetTypes';
 
 const TAG = 'WidgetData';
 const WEEKDAYS: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -26,7 +26,7 @@ async function loadEvents(context: common.Context): Promise<CalendarEvent[]> {
     const store = await preferences.getPreferences(context, EVENT_STORE_NAME);
     const raw = store.getSync(EVENT_KEY, '[]') as string;
     const arr = JSON.parse(raw) as CalendarEvent[];
-    return arr ?? [];
+    return (arr ?? []).map((o: CalendarEvent) => CalendarEvent.fromRaw(o));
   } catch (e) {
     const err = e as BusinessError;
     hilog.error(0x0000, TAG, 'loadEvents failed: %{public}d %{public}s', err.code, err.message);
@@ -70,20 +70,26 @@ export async function buildCalendarData(context: common.Context): Promise<Calend
   return data;
 }
 
-/** 构造待办卡片数据：今天的日程列表 */
+/** 构造待办卡片数据：今天的日程列表（未完成在前、按时间排序，含完成态与时间） */
 export async function buildTodoData(context: common.Context): Promise<TodoCardData> {
   const events = await loadEvents(context);
   const today = new Date();
   const todayStr = DateUtil.format(today.getFullYear(), today.getMonth(), today.getDate());
-  const todays = events.filter((e: CalendarEvent) => e.date === todayStr);
+  const todays = events
+    .filter((e: CalendarEvent) => e.date === todayStr)
+    .sort(CalendarEvent.compare);
+  const remaining = todays.filter((e: CalendarEvent) => !e.done).length;
 
   const data = new TodoCardData();
   data.dateLabel = DateUtil.label(todayStr);
   data.todayDate = todayStr;
   data.weekday = WEEKDAYS[today.getDay()];
-  data.todoCount = todays.length;
+  data.total = todays.length;
+  data.remaining = remaining;
+  data.allDone = todays.length > 0 && remaining === 0;
   data.hasTodos = todays.length > 0;
-  data.todos = todays.slice(0, MAX_TODOS).map((e: CalendarEvent) => e.title);
+  data.todos = todays.slice(0, MAX_TODOS)
+    .map((e: CalendarEvent) => new TodoItemVM(e.title, e.done, e.time));
   data.moreCount = todays.length > MAX_TODOS ? todays.length - MAX_TODOS : 0;
   return data;
 }

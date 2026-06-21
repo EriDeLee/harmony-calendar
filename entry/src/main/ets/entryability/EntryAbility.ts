@@ -1,4 +1,4 @@
-import { UIAbility, AbilityConstant, Want } from '@kit.AbilityKit';
+import { UIAbility, AbilityConstant, Want, ConfigurationConstant, Configuration } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -35,13 +35,29 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
+  // 状态栏图标颜色跟随系统深浅色：深色用白色图标，浅色用黑色图标
+  private async applyStatusBarColor(colorMode: ConfigurationConstant.ColorMode): Promise<void> {
+    try {
+      const win = await window.getLastWindow(this.context);
+      const dark: boolean = colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+      win.setWindowSystemBarProperties({ statusBarContentColor: dark ? '#FFFFFF' : '#000000' });
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(DOMAIN, 'EntryAbility', 'set status bar color failed: %{public}d %{public}s', err.code, err.message);
+    }
+  }
+
+  // 系统深浅色切换时实时更新状态栏图标颜色（背景由资源限定词自动切换）
+  onConfigurationUpdate(newConfig: Configuration): void {
+    this.applyStatusBarColor(newConfig.colorMode);
+  }
+
   onWindowStageCreate(windowStage: window.WindowStage): void {
     // 开启全屏沉浸式布局，让内容延伸到状态栏与导航条区域
     try {
       const mainWindow = windowStage.getMainWindowSync();
       mainWindow.setWindowLayoutFullScreen(true);
-      // iOS 风格浅色背景（#F2F2F7），状态栏图标/文字用黑色以保证对比度
-      mainWindow.setWindowSystemBarProperties({ statusBarContentColor: '#000000' });
+      this.applyStatusBarColor(this.context.config.colorMode);
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(DOMAIN, 'EntryAbility', 'set fullscreen failed: %{public}d %{public}s', err.code, err.message);

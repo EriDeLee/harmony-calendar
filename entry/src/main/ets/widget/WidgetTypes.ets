@@ -32,14 +32,29 @@ export class CalendarCardData {
   weeks: DayVM[][] = [];     // 已按 7 列切好的月历
 }
 
+/** 待办卡片里的单条待办 */
+export class TodoItemVM {
+  title: string = '';
+  done: boolean = false;
+  time: string = '';         // HH:mm，空表示全天
+
+  constructor(title: string, done: boolean, time: string) {
+    this.title = title;
+    this.done = done;
+    this.time = time;
+  }
+}
+
 /** 待办卡片绑定数据 */
 export class TodoCardData {
   dateLabel: string = '';
   weekday: string = '';      // 如 “周五”
   todayDate: string = '';    // yyyy-MM-dd，点击卡片深链到今天
-  todoCount: number = 0;
-  hasTodos: boolean = false;
-  todos: string[] = [];      // 当天日程标题（最多 MAX_TODOS 条）
+  total: number = 0;         // 今天日程总数
+  remaining: number = 0;     // 今天未完成数
+  allDone: boolean = false;  // 有日程且全部完成
+  hasTodos: boolean = false; // 今天是否有日程
+  todos: TodoItemVM[] = [];  // 当天日程（最多 MAX_TODOS 条）
   moreCount: number = 0;     // 超出展示上限的条数
 }
 

@@ -6,17 +6,21 @@ import { CalendarEvent, EventStore } from '../viewmodel/EventStore';
 import { DateUtil, DayCell } from '../utils/DateUtil';
 import { refreshAllWidgets } from '../widget/WidgetUpdater';
 
-/** iOS 风格调色板（systemRed 强调色 + 分组灰背景） */
+/** iOS 风格调色板（资源化以跟随系统深浅色；强调色为 systemRed） */
 class Palette {
-  static readonly bg: string = '#F2F2F7';        // systemGroupedBackground
-  static readonly card: string = '#FFFFFF';
-  static readonly accent: string = '#FF3B30';     // systemRed
-  static readonly label: string = '#1C1C1E';      // label
-  static readonly secondary: string = '#8E8E93';  // secondaryLabel
-  static readonly tertiary: string = '#C7C7CC';   // tertiaryLabel
-  static readonly separator: string = '#E5E5EA';
-  static readonly field: string = '#EFEFF4';
+  static readonly bg: Resource = $r('app.color.harmony_bg');
+  static readonly card: Resource = $r('app.color.harmony_card');
+  static readonly accent: Resource = $r('app.color.harmony_accent');
+  static readonly label: Resource = $r('app.color.harmony_label');
+  static readonly secondary: Resource = $r('app.color.harmony_secondary');
+  static readonly tertiary: Resource = $r('app.color.harmony_tertiary');
+  static readonly separator: Resource = $r('app.color.harmony_separator');
+  static readonly field: Resource = $r('app.color.harmony_field');
+  static readonly fill: Resource = $r('app.color.harmony_fill');
+  static readonly shadow: Resource = $r('app.color.harmony_shadow');
 }
+
+const SWITCH_GREEN: string = '#34C759'; // systemGreen，深浅色通用
 
 @Entry
 @Component
@@ -36,6 +40,14 @@ struct Index {
   @State topInset: number = 0;
   @State bottomInset: number = 0;
   @State keyboardShown: boolean = false;
+  // ───── 编辑/详情弹窗状态 ─────
+  @State editorVisible: boolean = false;
+  @State editingId: string = '';      // 当前正在编辑的日程 id（弹窗只编辑已有日程，不新建）
+  @State editTitle: string = '';
+  @State hasTime: boolean = false;    // 该日程是否设定了时间（关则为全天）
+  @State editHour: number = 9;
+  @State editMinute: number = 0;
+  @State editTime: Date = new Date();
   // 卡片深链目标日期，由 EntryAbility 写入 AppStorage；变化时跳转到对应日期
   @StorageLink('widgetTargetDate') @Watch('onWidgetTargetDate') widgetTargetDate: string = '';
   private win: window.Window | null = null;
@@ -128,6 +140,19 @@ struct Index {
     }
   }
 
+  private ctx(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  private toast(msg: string): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: msg });
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(0x0000, 'Index', 'showToast failed: %{public}d %{public}s', err.code, err.message);
+    }
+  }
+
   refreshMonth(): void {
     this.cells = DateUtil.buildMonth(this.year, this.month);
     this.markedDates = this.store.getMarkedDates();
@@ -135,6 +160,11 @@ struct Index {
 
   refreshDayEvents(): void {
     this.dayEvents = this.store.getByDate(this.selectedDate);
+  }
+
+  /** 当天未完成日程数 */
+  private remainingCount(): number {
+    return this.dayEvents.filter((e: CalendarEvent) => !e.done).length;
   }
 
   changeMonth(delta: number): void {
@@ -161,15 +191,11 @@ struct Index {
     this.refreshDayEvents();
   }
 
+  /** 底部输入栏快速添加：全天日程（无提醒） */
   async addEvent(): Promise<void> {
     const title: string = this.inputText.trim();
     if (title.length === 0) {
-      try {
-        this.getUIContext().getPromptAction().showToast({ message: '请输入日程内容' });
-      } catch (e) {
-        const err = e as BusinessError;
-        hilog.error(0x0000, 'Index', 'showToast failed: %{public}d %{public}s', err.code, err.message);
-      }
+      this.toast('请输入日程内容');
       return;
     }
     await this.store.add(this.selectedDate, title);
@@ -179,6 +205,73 @@ struct Index {
     this.syncWidgets();
   }
 
+  /** 切换完成状态 */
+  async toggleDone(item: CalendarEvent): Promise<void> {
+    const e: CalendarEvent | undefined = this.store.getById(item.id);
+    if (!e) {
+      return;
+    }
+    e.done = !e.done;
+    await this.store.update(e);
+    this.refreshDayEvents();
+    this.syncWidgets();
+  }
+
+  /** 打开编辑弹窗 */
+  openEditor(item: CalendarEvent): void {
+    this.editingId = item.id;
+    this.editTitle = item.title;
+    this.hasTime = item.time.length > 0;
+    if (this.hasTime) {
+      const t: string[] = item.time.split(':');
+      this.editHour = Number.parseInt(t[0]);
+      this.editMinute = Number.parseInt(t[1]);
+    } else {
+      this.editHour = 9;
+      this.editMinute = 0;
+    }
+    const base: Date = new Date();
+    base.setHours(this.editHour, this.editMinute, 0, 0);
+    this.editTime = base;
+    this.editorVisible = true;
+  }
+
+  /** 保存编辑：更新标题与时间（开关关闭则视为全天） */
+  async saveEditor(): Promise<void> {
+    const title: string = this.editTitle.trim();
+    if (title.length === 0) {
+      this.toast('请输入日程内容');
+      return;
+    }
+    const e: CalendarEvent | undefined = this.store.getById(this.editingId);
+    if (!e) {
+      this.editorVisible = false;
+      return;
+    }
+    e.title = title;
+    e.time = this.hasTime
+      ? `${DateUtil.pad(this.editHour)}:${DateUtil.pad(this.editMinute)}`
+      : '';
+    await this.store.update(e);
+    this.editorVisible = false;
+    this.refreshMonth();
+    this.refreshDayEvents();
+    this.syncWidgets();
+  }
+
+  /** 从弹窗删除当前日程 */
+  async deleteFromEditor(): Promise<void> {
+    const e: CalendarEvent | undefined = this.store.getById(this.editingId);
+    if (e) {
+      await this.store.remove(e.id);
+    }
+    this.editorVisible = false;
+    this.refreshMonth();
+    this.refreshDayEvents();
+    this.syncWidgets();
+  }
+
+  /** 左滑删除 */
   async deleteEvent(item: CalendarEvent): Promise<void> {
     await this.store.remove(item.id);
     this.refreshMonth();
@@ -188,8 +281,7 @@ struct Index {
 
   /** 日程变更后把最新数据推送到桌面卡片 */
   private syncWidgets(): void {
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    refreshAllWidgets(ctx);
+    refreshAllWidgets(this.ctx());
   }
 
   /** 把格子按 7 个一行切分 */
@@ -221,7 +313,7 @@ struct Index {
     return this.keyboardShown ? [this.selectedWeek()] : this.weekRows();
   }
 
-  dayTextColor(cell: DayCell): string {
+  dayTextColor(cell: DayCell): ResourceColor {
     if (cell.dateStr === this.selectedDate) {
       return cell.dateStr === this.todayStr ? '#FFFFFF' : Palette.label;
     }
@@ -294,7 +386,7 @@ struct Index {
         Text(title)
           .fontSize(13)
           .fontWeight(FontWeight.Medium)
-          .fontColor(idx === 0 || idx === 6 ? Palette.secondary : Palette.secondary)
+          .fontColor(Palette.secondary)
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
       })
@@ -305,7 +397,7 @@ struct Index {
 
   @Builder
   DayItem(cell: DayCell) {
-    Column() {
+    Column({ space: 0 }) {
       if (cell.day > 0) {
         Stack() {
           Text(`${cell.day}`)
@@ -319,18 +411,19 @@ struct Index {
         .backgroundColor(cell.dateStr === this.selectedDate ? Palette.accent : Color.Transparent)
         .alignContent(Alignment.Center)
         .animation({ duration: 150, curve: Curve.EaseOut })
+        .margin({ bottom: -3 })
 
         // 事件标记点（始终占位以保持纵向对齐）
         Circle({ width: 5, height: 5 })
           .fill(this.markedDates.has(cell.dateStr)
             ? (cell.dateStr === this.selectedDate ? '#FFFFFF' : Palette.accent)
             : Color.Transparent)
-          .margin({ top: 3 })
       }
     }
     .layoutWeight(1)
     .height(48)
     .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
     .onClick(() => {
       if (cell.day > 0) {
         this.selectedDate = cell.dateStr;
@@ -356,7 +449,7 @@ struct Index {
     .padding(12)
     .backgroundColor(Palette.card)
     .borderRadius(20)
-    .shadow({ radius: 16, color: '#14000000', offsetX: 0, offsetY: 4 })
+    .shadow({ radius: 16, color: Palette.shadow, offsetX: 0, offsetY: 4 })
   }
 
   // ───────────────────────── 日程列表 ─────────────────────────
@@ -365,25 +458,51 @@ struct Index {
     Column() {
       Text('删除')
         .fontSize(15)
+        .fontWeight(FontWeight.Medium)
         .fontColor('#FFFFFF')
     }
-    .width(76)
+    .width(72)
     .height('100%')
     .justifyContent(FlexAlign.Center)
     .backgroundColor(Palette.accent)
+    .borderRadius(16)
+    .margin({ left: 10 })
     .onClick(() => this.deleteEvent(item))
+  }
+
+  // 完成圆圈：未完成为描边圆环，完成为实心 + 对勾；点击切换完成态
+  @Builder
+  CheckCircle(item: CalendarEvent) {
+    Stack() {
+      if (item.done) {
+        Circle({ width: 22, height: 22 }).fill(Palette.accent)
+        Text('✓')
+          .fontSize(13)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#FFFFFF')
+      } else {
+        Circle({ width: 22, height: 22 })
+          .fill(Color.Transparent)
+          .stroke(Palette.tertiary)
+          .strokeWidth(1.6)
+      }
+    }
+    .width(40)
+    .height(40)
+    .alignContent(Alignment.Center)
+    .onClick(() => this.toggleDone(item))
   }
 
   @Builder
   EmptyState() {
     Column() {
       Circle({ width: 48, height: 48 })
-        .fill('#F2F2F7')
+        .fill(Palette.fill)
         .margin({ bottom: 12 })
       Text('暂无日程')
         .fontSize(15)
         .fontColor(Palette.secondary)
-      Text('点击下方输入框添加')
+      Text('输入框可快速添加，点按可编辑')
         .fontSize(13)
         .fontColor(Palette.tertiary)
         .margin({ top: 4 })
@@ -393,16 +512,75 @@ struct Index {
     .justifyContent(FlexAlign.Center)
   }
 
+  // 时间徽标：全天日程显示“全天”，定时日程显示 HH:mm
+  @Builder
+  TimeBadge(item: CalendarEvent) {
+    Text(item.time.length > 0 ? item.time : '全天')
+      .fontSize(13)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(item.done ? Palette.secondary : Palette.accent)
+      .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+      .backgroundColor(Palette.fill)
+      .borderRadius(9)
+      .margin({ left: 8 })
+  }
+
+  // 单条待办：独立圆角卡片；左侧完成圆圈，右侧时间徽标 + 箭头
+  @Builder
+  EventRow(item: CalendarEvent) {
+    Row() {
+      this.CheckCircle(item)
+      // 内容区（标题 + 时间），点击打开编辑弹窗
+      Row() {
+        Text(item.title)
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(item.done ? Palette.secondary : Palette.label)
+          .decoration({ type: item.done ? TextDecorationType.LineThrough : TextDecorationType.None })
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+
+        this.TimeBadge(item)
+
+        Text('›')
+          .fontSize(18)
+          .fontColor(Palette.tertiary)
+          .margin({ left: 8 })
+      }
+      .layoutWeight(1)
+      .alignItems(VerticalAlign.Center)
+      .onClick(() => this.openEditor(item))
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
+    .padding({ left: 6, right: 14, top: 12, bottom: 12 })
+    .backgroundColor(item.done ? Palette.fill : Palette.card)
+    .borderRadius(16)
+    .shadow(item.done
+      ? { radius: 0, color: Color.Transparent, offsetX: 0, offsetY: 0 }
+      : { radius: 10, color: Palette.shadow, offsetX: 0, offsetY: 2 })
+  }
+
   @Builder
   EventList() {
     Column() {
-      // 区域标题
-      Text(`${DateUtil.label(this.selectedDate)} 的日程`)
-        .fontSize(20)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(Palette.label)
-        .width('100%')
-        .margin({ top: 22, bottom: 12 })
+      // 区域标题 + 未完成计数
+      Row() {
+        Text(`${DateUtil.label(this.selectedDate)} 的日程`)
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.label)
+          .layoutWeight(1)
+        if (this.dayEvents.length > 0) {
+          Text(`${this.remainingCount()} 项待办`)
+            .fontSize(14)
+            .fontColor(Palette.secondary)
+        }
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .margin({ top: 22, bottom: 12 })
 
       if (this.dayEvents.length === 0) {
         Column() {
@@ -412,37 +590,96 @@ struct Index {
         .backgroundColor(Palette.card)
         .borderRadius(16)
       } else {
-        List() {
-          ForEach(this.dayEvents, (item: CalendarEvent, idx: number) => {
+        // 每条待办是独立圆角卡片，卡片间留白；列表本身透明
+        List({ space: 10 }) {
+          ForEach(this.dayEvents, (item: CalendarEvent) => {
             ListItem() {
-              Row() {
-                Circle({ width: 9, height: 9 }).fill(Palette.accent)
-                Text(item.title)
-                  .fontSize(16)
-                  .fontColor(Palette.label)
-                  .layoutWeight(1)
-                  .margin({ left: 12 })
-                  .maxLines(2)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-              .width('100%')
-              .padding({ left: 16, right: 16, top: 15, bottom: 15 })
-              .backgroundColor(Palette.card)
+              this.EventRow(item)
             }
             .swipeAction({ end: this.DeleteAction(item) })
-          }, (item: CalendarEvent) => item.id)
+          }, (item: CalendarEvent) => `${item.id}-${item.done ? 1 : 0}-${item.time}-${item.title}`)
         }
         .width('100%')
-        .borderRadius(16)
-        .clip(true)
-        .backgroundColor(Palette.card)
-        .divider({ strokeWidth: 0.5, color: Palette.separator, startMargin: 37, endMargin: 0 })
+        .layoutWeight(1)
         .scrollBar(BarState.Off)
       }
     }
     .width('100%')
     .layoutWeight(1)
     .alignItems(HorizontalAlign.Start)
+  }
+
+  // ───────────────────────── 编辑弹窗 ─────────────────────────
+  @Builder
+  EditorSheet() {
+    Column() {
+      // 分组卡片：标题 + 提醒开关 + 时间选择
+      Column() {
+        TextInput({ text: this.editTitle, placeholder: '日程标题' })
+          .width('100%')
+          .height(48)
+          .fontSize(16)
+          .backgroundColor(Color.Transparent)
+          .padding({ left: 16, right: 16 })
+          .placeholderColor(Palette.secondary)
+          .caretColor(Palette.accent)
+          .onChange((v: string) => this.editTitle = v)
+
+        Divider().color(Palette.separator).strokeWidth(0.5).margin({ left: 16 })
+
+        Row() {
+          Text('时间')
+            .fontSize(16)
+            .fontColor(Palette.label)
+            .layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.hasTime })
+            .selectedColor(SWITCH_GREEN)
+            .onChange((isOn: boolean) => this.hasTime = isOn)
+        }
+        .width('100%')
+        .height(52)
+        .padding({ left: 16, right: 16 })
+
+        if (this.hasTime) {
+          Divider().color(Palette.separator).strokeWidth(0.5).margin({ left: 16 })
+          TimePicker({ selected: this.editTime })
+            .width('100%')
+            .onChange((value: TimePickerResult) => {
+              this.editHour = value.hour;
+              this.editMinute = value.minute;
+            })
+        }
+      }
+      .width('100%')
+      .backgroundColor(Palette.card)
+      .borderRadius(14)
+      .clip(true)
+
+      // 完成按钮
+      Button('完成')
+        .width('100%')
+        .height(50)
+        .fontSize(17)
+        .fontWeight(FontWeight.Medium)
+        .fontColor('#FFFFFF')
+        .backgroundColor(Palette.accent)
+        .borderRadius(14)
+        .margin({ top: 24 })
+        .onClick(() => this.saveEditor())
+
+      // 删除按钮
+      Button('删除日程')
+        .width('100%')
+        .height(50)
+        .fontSize(17)
+        .fontColor(Palette.accent)
+        .backgroundColor(Palette.card)
+        .borderRadius(14)
+        .margin({ top: 12 })
+        .onClick(() => this.deleteFromEditor())
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 8 })
   }
 
   // ───────────────────────── 底部输入栏 ─────────────────────────
@@ -499,5 +736,12 @@ struct Index {
     // 这样输入法弹出时系统会自动把页面顶起，底部输入栏不会被遮挡。
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .backgroundColor(Palette.bg)
+    .bindSheet($$this.editorVisible, this.EditorSheet(), {
+      height: SheetSize.MEDIUM,
+      backgroundColor: Palette.bg,
+      dragBar: true,
+      showClose: true,
+      title: { title: '编辑日程' }
+    })
   }
 }

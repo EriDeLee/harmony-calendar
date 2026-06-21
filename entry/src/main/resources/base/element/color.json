@@ -3,6 +3,46 @@
     {
       "name": "start_window_background",
       "value": "#FFFFFF"
+    },
+    {
+      "name": "harmony_bg",
+      "value": "#F2F2F7"
+    },
+    {
+      "name": "harmony_card",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "harmony_accent",
+      "value": "#FF3B30"
+    },
+    {
+      "name": "harmony_label",
+      "value": "#1C1C1E"
+    },
+    {
+      "name": "harmony_secondary",
+      "value": "#8E8E93"
+    },
+    {
+      "name": "harmony_tertiary",
+      "value": "#C7C7CC"
+    },
+    {
+      "name": "harmony_separator",
+      "value": "#E5E5EA"
+    },
+    {
+      "name": "harmony_field",
+      "value": "#EFEFF4"
+    },
+    {
+      "name": "harmony_fill",
+      "value": "#F2F2F7"
+    },
+    {
+      "name": "harmony_shadow",
+      "value": "#14000000"
     }
   ]
 }
