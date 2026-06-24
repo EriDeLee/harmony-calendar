@@ -330,10 +330,10 @@ struct Index {
       .fontSize(22)
       .fontWeight(FontWeight.Medium)
       .fontColor(Palette.accent)
-      .width(40)
-      .height(40)
+      .width(44)
+      .height(44)
       .textAlign(TextAlign.Center)
-      .borderRadius(20)
+      .borderRadius(22)
       .backgroundColor(Palette.card)
       .onClick(action)
   }
@@ -354,7 +354,7 @@ struct Index {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      Row({ space: 10 }) {
+      Row({ space: 8 }) {
         this.TodayButton()
         this.NavButton('‹', () => this.changeMonth(-1))
         this.NavButton('›', () => this.changeMonth(1))
@@ -371,9 +371,9 @@ struct Index {
       .fontSize(15)
       .fontWeight(FontWeight.Medium)
       .fontColor(Palette.accent)
-      .height(40)
-      .padding({ left: 14, right: 14 })
-      .borderRadius(20)
+      .height(44)
+      .padding({ left: 16, right: 16 })
+      .borderRadius(22)
       .backgroundColor(Palette.card)
       .onClick(() => this.goToday())
   }
@@ -392,7 +392,7 @@ struct Index {
       })
     }
     .width('100%')
-    .margin({ bottom: 6 })
+    .margin({ bottom: 8 })
   }
 
   @Builder
@@ -411,7 +411,7 @@ struct Index {
         .backgroundColor(cell.dateStr === this.selectedDate ? Palette.accent : Color.Transparent)
         .alignContent(Alignment.Center)
         .animation({ duration: 150, curve: Curve.EaseOut })
-        .margin({ bottom: -3 })
+        .margin({ bottom: -2 })
 
         // 事件标记点（始终占位以保持纵向对齐）
         Circle({ width: 5, height: 5 })
@@ -466,7 +466,7 @@ struct Index {
     .justifyContent(FlexAlign.Center)
     .backgroundColor(Palette.accent)
     .borderRadius(16)
-    .margin({ left: 10 })
+    .margin({ left: 8 })
     .onClick(() => this.deleteEvent(item))
   }
 
@@ -484,11 +484,11 @@ struct Index {
         Circle({ width: 22, height: 22 })
           .fill(Color.Transparent)
           .stroke(Palette.tertiary)
-          .strokeWidth(1.6)
+          .strokeWidth(1.5)
       }
     }
-    .width(40)
-    .height(40)
+    .width(44)
+    .height(44)
     .alignContent(Alignment.Center)
     .onClick(() => this.toggleDone(item))
   }
@@ -508,7 +508,7 @@ struct Index {
         .margin({ top: 4 })
     }
     .width('100%')
-    .padding({ top: 44, bottom: 44 })
+    .padding({ top: 48, bottom: 48 })
     .justifyContent(FlexAlign.Center)
   }
 
@@ -519,9 +519,9 @@ struct Index {
       .fontSize(13)
       .fontWeight(FontWeight.Medium)
       .fontColor(item.done ? Palette.secondary : Palette.accent)
-      .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+      .padding({ left: 8, right: 8, top: 4, bottom: 4 })
       .backgroundColor(Palette.fill)
-      .borderRadius(9)
+      .borderRadius(8)
       .margin({ left: 8 })
   }
 
@@ -554,7 +554,7 @@ struct Index {
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({ left: 6, right: 14, top: 12, bottom: 12 })
+    .padding({ left: 8, right: 16, top: 12, bottom: 12 })
     .backgroundColor(item.done ? Palette.fill : Palette.card)
     .borderRadius(16)
     .shadow(item.done
@@ -574,13 +574,13 @@ struct Index {
           .layoutWeight(1)
         if (this.dayEvents.length > 0) {
           Text(`${this.remainingCount()} 项待办`)
-            .fontSize(14)
+            .fontSize(15)
             .fontColor(Palette.secondary)
         }
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .margin({ top: 22, bottom: 12 })
+      .margin({ top: 24, bottom: 12 })
 
       if (this.dayEvents.length === 0) {
         Column() {
@@ -591,7 +591,7 @@ struct Index {
         .borderRadius(16)
       } else {
         // 每条待办是独立圆角卡片，卡片间留白；列表本身透明
-        List({ space: 10 }) {
+        List({ space: 12 }) {
           ForEach(this.dayEvents, (item: CalendarEvent) => {
             ListItem() {
               this.EventRow(item)
@@ -652,7 +652,7 @@ struct Index {
       }
       .width('100%')
       .backgroundColor(Palette.card)
-      .borderRadius(14)
+      .borderRadius(16)
       .clip(true)
 
       // 完成按钮
@@ -663,7 +663,7 @@ struct Index {
         .fontWeight(FontWeight.Medium)
         .fontColor('#FFFFFF')
         .backgroundColor(Palette.accent)
-        .borderRadius(14)
+        .borderRadius(12)
         .margin({ top: 24 })
         .onClick(() => this.saveEditor())
 
@@ -674,7 +674,7 @@ struct Index {
         .fontSize(17)
         .fontColor(Palette.accent)
         .backgroundColor(Palette.card)
-        .borderRadius(14)
+        .borderRadius(12)
         .margin({ top: 12 })
         .onClick(() => this.deleteFromEditor())
     }
@@ -685,14 +685,14 @@ struct Index {
   // ───────────────────────── 底部输入栏 ─────────────────────────
   @Builder
   InputBar() {
-    Row({ space: 10 }) {
+    Row({ space: 12 }) {
       TextInput({ text: this.inputText, placeholder: '添加日程…' })
         .layoutWeight(1)
-        .height(42)
+        .height(44)
         .fontSize(16)
         .padding({ left: 16, right: 16 })
         .backgroundColor(Palette.field)
-        .borderRadius(21)
+        .borderRadius(22)
         .placeholderColor(Palette.secondary)
         .caretColor(Palette.accent)
         .onChange((v: string) => this.inputText = v)
@@ -704,10 +704,10 @@ struct Index {
           .fontWeight(FontWeight.Medium)
           .fontColor('#FFFFFF')
       }
-      .width(42)
-      .height(42)
+      .width(44)
+      .height(44)
       .backgroundColor(Palette.accent)
-      .borderRadius(21)
+      .borderRadius(22)
       .onClick(() => this.addEvent())
     }
     .width('100%')

@@ -1,7 +1,3 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## What this is
 
 A HarmonyOS NEXT (stage model, ArkTS) phone app — an iOS-styled calendar + to-do
@@ -67,14 +63,36 @@ and `FormIdStore.read`). Forgetting this means a process reads its own stale cac
 3. `pages/Index.ets` has `@StorageLink('widgetTargetDate') @Watch(...)`; it jumps to that date,
    then **clears the key** so tapping the same date again re-triggers.
 
-## Before writing ArkTS code
+## Before writing ArkTS code — consult the Huawei docs first
 
 ArkTS/ArkUI APIs, decorators, and component props are easy to misremember, and wrong
-guesses fail `@CompileArkTS`. When a change touches an API/component/decorator you're not
-certain about, confirm the exact signature on the official docs first —
-https://developer.huawei.com/consumer/cn/doc/ (open the matching page via ChromeDevTools) —
-then verify it compiles with `./scripts/build-unsigned.sh`. This matters most for the
-card-restricted ArkTS in the widget pages, where the rules are stricter (see below).
+guesses fail `@CompileArkTS`. **Do not guess from memory.** Whenever a change touches an
+API, component, decorator, lifecycle callback, or `@kit.*` import you are not 100% sure
+about, look it up in the official Huawei developer documentation *before* writing the code,
+then verify it compiles with `./scripts/build-unsigned.sh`.
+
+How to use the docs effectively:
+
+- **Start here:** https://developer.huawei.com/consumer/cn/doc/ — the HarmonyOS NEXT
+  (API 12+/“5.0”) reference. Make sure the page you land on targets the API version this
+  app builds against (SDK 6.1.0(23), compatible 6.0.2(22)); older API-9 “FA model” pages
+  describe a different model and will mislead you.
+- **Open and read the actual page** with the ChromeDevTools tools (navigate, snapshot) or
+  `WebFetch` / Tavily search rather than relying on recall. Prefer an exact phrase search,
+  e.g. `site:developer.huawei.com FormExtensionAbility onUpdateForm`.
+- **High-traffic references for this repo** (confirm signatures here before editing):
+  - ArkUI components & built-in attributes (`@Component`, `@Builder`, layout, `ForEach`).
+  - State management decorators (`@State`/`@Prop`/`@Link`/`@StorageLink`/`@Watch`).
+  - `@ohos.data.preferences` — the cross-process storage this app is built on.
+  - `FormExtensionAbility` / `formProvider` / `formBindingData` — the widget provider APIs.
+  - `postCardAction` and the card (“ArkTS 卡片”) capability list & restrictions.
+  - `UIAbility` lifecycle (`onCreate`/`onNewWant`) and `Want` parameter parsing.
+- **Quote what you found**: when an API choice is non-obvious, leave a short comment or note
+  the doc page so the next change can be checked against the same source.
+
+This matters most for the card-restricted ArkTS in the widget pages, where the rules are
+stricter (see below) — the card capability docs list exactly which components and APIs are
+allowed inside a card.
 
 ## ArkTS card restrictions — the sharp edges
 
