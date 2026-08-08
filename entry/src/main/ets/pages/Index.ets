@@ -58,6 +58,7 @@ struct Index {
     await this.store.init(ctx);
     this.refreshMonth();
     this.refreshDayEvents();
+    this.syncWidgets();
     // 冷启动若由卡片拉起，AppStorage 中已有目标日期，立即跳转
     this.consumeWidgetTargetDate();
   }

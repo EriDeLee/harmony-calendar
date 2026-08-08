@@ -26,6 +26,8 @@ export class FormRecord {
  * 读取前清缓存以保证拿到对方进程的最新写入。
  */
 export class FormIdStore {
+  private static writeQueue: Promise<void> = Promise.resolve();
+
   private static async read(context: common.Context): Promise<Map<string, string>> {
     const map: Map<string, string> = new Map();
     try {
@@ -58,16 +60,22 @@ export class FormIdStore {
     }
   }
 
-  static async add(context: common.Context, formId: string, formName: string): Promise<void> {
-    const map = await FormIdStore.read(context);
-    map.set(formId, formName);
-    await FormIdStore.write(context, map);
+  static add(context: common.Context, formId: string, formName: string): Promise<void> {
+    FormIdStore.writeQueue = FormIdStore.writeQueue.then(async () => {
+      const map = await FormIdStore.read(context);
+      map.set(formId, formName);
+      await FormIdStore.write(context, map);
+    });
+    return FormIdStore.writeQueue;
   }
 
-  static async remove(context: common.Context, formId: string): Promise<void> {
-    const map = await FormIdStore.read(context);
-    map.delete(formId);
-    await FormIdStore.write(context, map);
+  static remove(context: common.Context, formId: string): Promise<void> {
+    FormIdStore.writeQueue = FormIdStore.writeQueue.then(async () => {
+      const map = await FormIdStore.read(context);
+      map.delete(formId);
+      await FormIdStore.write(context, map);
+    });
+    return FormIdStore.writeQueue;
   }
 
   static async getAll(context: common.Context): Promise<FormRecord[]> {

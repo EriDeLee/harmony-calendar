@@ -31,9 +31,7 @@ export default class CalendarFormAbility extends FormExtensionAbility {
 
   /** 定时刷新 / 主动刷新：根据登记表查出卡片名后重建数据 */
   onUpdateForm(formId: string): void {
-    FormIdStore.getAll(this.context).then((records: FormRecord[]) => {
-      const rec = records.find((r: FormRecord) => r.formId === formId);
-      const name = rec ? rec.formName : FORM_NAME_CALENDAR;
+    this.resolveFormName(formId).then((name: string) => {
       this.pushData(formId, name);
     });
   }
@@ -44,6 +42,24 @@ export default class CalendarFormAbility extends FormExtensionAbility {
 
   onCastToNormalForm(formId: string): void {
     // 临时卡片转为常态卡片，无需特殊处理
+  }
+
+  private async resolveFormName(formId: string): Promise<string> {
+    const records: FormRecord[] = await FormIdStore.getAll(this.context);
+    const rec = records.find((r: FormRecord) => r.formId === formId);
+    if (rec) {
+      return rec.formName;
+    }
+
+    try {
+      const info: formInfo.RunningFormInfo = await formProvider.getPublishedRunningFormInfoById(formId);
+      await FormIdStore.add(this.context, formId, info.formName);
+      return info.formName;
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(0x0000, TAG, 'resolveFormName failed: %{public}d %{public}s', err.code, err.message);
+      return FORM_NAME_CALENDAR;
+    }
   }
 
   private pushData(formId: string, formName: string): void {

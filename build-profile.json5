@@ -1,42 +1,29 @@
 {
   "app": {
-    "signingConfigs": [],
     "products": [
       {
         "name": "default",
-        "signingConfig": "default",
         "targetSdkVersion": "6.1.0(23)",
-        "compatibleSdkVersion": "6.0.2(22)",
+        "compatibleSdkVersion": "6.1.0(23)",
         "runtimeOS": "HarmonyOS",
         "buildOption": {
           "strictMode": {
+            "noExternalImportByPath": true,
+            "useNormalizedOHMUrl": true,
             "caseSensitiveCheck": true,
-            "useNormalizedOHMUrl": true
+            "duplicateDependencyCheck": true,
+            "harLocalDependencyCheck": true,
+            "enableStrictCheckOHModule": true,
+            "strictCheckerOnly": true
           }
         }
-      }
-    ],
-    "buildModeSet": [
-      {
-        "name": "debug",
-      },
-      {
-        "name": "release"
       }
     ]
   },
   "modules": [
     {
       "name": "entry",
-      "srcPath": "./entry",
-      "targets": [
-        {
-          "name": "default",
-          "applyToProducts": [
-            "default"
-          ]
-        }
-      ]
+      "srcPath": "./entry"
     }
   ]
 }
