@@ -1,14 +1,22 @@
-node_modules/
+# HarmonyOS / DevEco generated files
 .hvigor/
+node_modules/
+**/build/
+**/.preview/
+**/.cxx/
 oh_modules/
-build/
-*.iml
-.idea/
-.gradle/
-local.properties
-*.log
-.DS_Store
+**/oh_modules/
 
+# Local machine configuration
+local.properties
+
+# Build artifacts
+*.hap
+*.app
+*.hsp
+*.har
+
+# Signing materials and local environment files
 .env
 .env.*
 !.env.example
@@ -22,6 +30,23 @@ local.properties
 *.cer
 *.p7b
 *.der
+
+# IDE / editor
+.idea/
+.deveco/
+.fleet/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# OS / logs / temporary files
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.temp
+*.swp
+*.swo
 
 scripts/
 /AGENTS.md
